@@ -42,10 +42,12 @@ canvas{display:block}
 .lv button{width:44px;height:44px;font-size:17px}
 .lv button[aria-pressed=true]{background:var(--acc);color:#1b1640;border-color:#fff3b0}
 .code{margin:0;font-size:30px;line-height:1.1;color:var(--acc);letter-spacing:.06em;-webkit-user-select:text;user-select:text}
-#sync{gap:7px}#sync h2{font-size:30px}
+#sync{gap:7px}#over{gap:6px}#sync h2{font-size:30px}
 #syncMsg{-webkit-user-select:text;user-select:text;overflow-wrap:anywhere}
 #codeIn{width:170px;height:44px;font:inherit;font-size:20px;text-align:center;text-transform:uppercase;color:var(--ink);background:#0b0e2b;border:2px solid var(--line);border-radius:12px;-webkit-user-select:text;user-select:text}
 #codeIn:focus{outline:3px solid var(--acc);outline-offset:1px}
+.tabs button{min-width:84px}.tabs button[aria-pressed=true]{background:var(--acc);color:#1b1640;border-color:#fff3b0}
+#postBtn{padding:0 12px;font-size:15px}#postBtn:disabled{opacity:.55}
 .row2{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .menuBest{margin:0;font-size:17px}.menuBest b{color:var(--acc);font-weight:400}
 #nameIn{width:120px;height:44px;font:inherit;font-size:18px;text-align:center;color:var(--ink);background:#0b0e2b;border:2px solid var(--line);border-radius:12px;-webkit-user-select:text;user-select:text}
@@ -129,14 +131,16 @@ canvas{display:block}
         <p>점수 <b id="oScore">0</b></p>
         <p class="mute">지운 줄 <span id="oLines">0</span> · 최고 <span id="oBest">0</span></p>
         <p id="oRank"></p>
-        <div class="row2" id="nameRow" hidden><input id="nameIn" maxlength="6" autocomplete="off" spellcheck="false" aria-label="순위에 남길 이름"></div>
+        <div class="row2" id="nameRow" hidden><input id="nameIn" maxlength="8" placeholder="이름" autocomplete="off" spellcheck="false" aria-label="순위에 남길 이름"><button class="plain" id="postBtn">모두에게 올리기</button></div>
+        <p class="mute" id="postMsg"></p>
         <button class="big" id="againBtn">다시 하기</button>
         <div class="row2"><button class="plain" id="rankBtn2">순위</button><button class="plain" id="homeBtn">처음으로</button></div>
       </div>
 
       <div class="overlay" id="rank">
         <h2>순위</h2>
-        <p class="mute">이 기기에서 낸 점수 상위 10개예요.</p>
+        <div class="row2 tabs"><button class="plain" id="tabAll" aria-pressed="true">모두</button><button class="plain" id="tabMine" aria-pressed="false">이 기기</button></div>
+        <p class="mute" id="rankMsg"></p>
         <ol id="rankList"></ol>
         <button class="plain" id="rankClose">닫기</button>
       </div>
@@ -342,9 +346,13 @@ function gameOver(){
   const isNew=score>best&&score>0;
   if(isNew){best=score;store.set('byeolmuri.best',best)}
   lastRank=addRank();
+  lastGame={s:score,l:lines,v:level};
   $('oRank').textContent=lastRank>=0?'순위 '+(lastRank+1)+'위에 올랐어요':(score>0?'순위 10위 밖이에요':'');
-  $('nameRow').hidden=lastRank<0;
-  $('nameIn').value=playerName;
+  $('nameRow').hidden=score<=0;
+  $('nameIn').value=playerName==='나'?'':playerName;
+  $('postBtn').disabled=false;$('postBtn').textContent='모두에게 올리기';
+  $('postMsg').textContent=score>0?'이름을 적고 올리면 같이 보는 순위에 들어가요.':'';
+  postedFor=null;
   $('oScore').textContent=score.toLocaleString('ko-KR');
   $('oLines').textContent=lines;
   $('oBest').textContent=best.toLocaleString('ko-KR');
@@ -439,7 +447,7 @@ function keyCode(e){
   const k=e.key;return k===' '?'Space':k&&k.length===1?'Key'+k.toUpperCase():k;
 }
 addEventListener('keydown',e=>{
-  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();if(e.target.id==='codeIn')importCode(e.target.value);else e.target.blur()}return}
+  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();if(e.target.id==='codeIn')importCode(e.target.value);else if(e.target.id==='nameIn')postScore();else e.target.blur()}return}
   const c=keyCode(e);
   if(c==='Space'||c.startsWith('Arrow')||KEYMAP[c])e.preventDefault();
   if(e.repeat&&(c==='Space'||c==='ArrowUp'||c==='KeyX'||c==='KeyZ'||c==='KeyW'))return;
@@ -482,10 +490,11 @@ function addRank(){
   ranks.push(e);ranks.sort((a,b)=>b.s-a.s||a.t-b.t);ranks=ranks.slice(0,10);saveRanks();
   return ranks.indexOf(e);
 }
-function renderRanks(hi){
+function renderRanks(hi){renderList(ranks,hi)}
+function renderList(list,hi){
   const ol=$('rankList');ol.textContent='';
-  if(!ranks.length){const li=document.createElement('li');li.className='empty';li.textContent='아직 기록이 없어요. 한 판 해 보세요.';ol.appendChild(li);return}
-  ranks.forEach((r,i)=>{
+  if(!list.length){const li=document.createElement('li');li.className='empty';li.textContent='아직 기록이 없어요. 한 판 해 보세요.';ol.appendChild(li);return}
+  list.forEach((r,i)=>{
     const li=document.createElement('li');if(i===hi)li.className='me';
     const n=document.createElement('span');n.className='n';n.textContent=(i+1)+'위';
     const who=document.createElement('span');who.className='who';who.textContent=r.n||'나';
@@ -494,13 +503,61 @@ function renderRanks(hi){
     li.append(n,who,sc);ol.appendChild(li);
   });
 }
+/* ---------- shared ranking (Supabase table byeolmuri_scores; read + insert only) ---------- */
+const SB='https://xpvffvecdjwkldohuuyl.supabase.co/rest/v1/byeolmuri_scores',SBKEY='sb_publishable_QWptpKPoqMPtNzYGU_VHDQ_OhPhd8Ca';
+const sbHead=()=>({apikey:SBKEY,'Content-Type':'application/json'});
+let postedFor=null,rankTab='all',myPostedId=null;
+async function fetchTop(){
+  const r=await fetch(SB+'?select=id,name,score,lines,level,created_at&order=score.desc,created_at.asc&limit=10',{headers:sbHead()});
+  if(!r.ok)throw new Error('read '+r.status);
+  return (await r.json()).map(x=>({id:x.id,n:x.name,s:x.score,l:x.lines,v:x.level,d:localDay(x.created_at)}));
+}
+function localDay(iso){const d=new Date(iso);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+async function placeOf(sc){
+  const r=await fetch(SB+'?select=id&score=gt.'+sc,{headers:{...sbHead(),Prefer:'count=exact',Range:'0-0'}});
+  const m=(r.headers.get('content-range')||'').match(/\/(\d+)$/);return m?+m[1]+1:null;
+}
+async function postScore(){
+  const name=$('nameIn').value.trim().slice(0,8);
+  if(!name){$('postMsg').textContent='이름을 먼저 적어 주세요.';$('nameIn').focus();return}
+  if(postedFor===lastGame)return;
+  const b=$('postBtn');b.disabled=true;b.textContent='올리는 중…';
+  try{
+    const r=await fetch(SB,{method:'POST',headers:{...sbHead(),Prefer:'return=representation'},body:JSON.stringify({name,score:lastGame.s,lines:lastGame.l,level:lastGame.v})});
+    if(!r.ok)throw new Error('post '+r.status);
+    const row=(await r.json())[0];myPostedId=row&&row.id;postedFor=lastGame;
+    b.textContent='올렸어요';
+    let place=null;try{place=await placeOf(lastGame.s)}catch(_){}
+    $('postMsg').textContent=place?'모두의 순위에서 '+place+'위예요.':'모두의 순위에 올렸어요.';
+  }catch(e){
+    b.disabled=false;b.textContent='다시 올리기';
+    $('postMsg').textContent=location.hostname.endsWith('github.io')?'지금은 올릴 수 없어요. 잠시 뒤 다시 해 주세요.':'모두의 순위는 GitHub 주소에서 열었을 때만 돼요.';
+  }
+}
+let lastGame=null;
+$('postBtn').addEventListener('click',postScore);
+function setTab(t){rankTab=t;$('tabAll').setAttribute('aria-pressed',t==='all');$('tabMine').setAttribute('aria-pressed',t==='mine');loadTab()}
+async function loadTab(){
+  if(rankTab==='mine'){$('rankMsg').textContent='이 기기에서 낸 점수 상위 10개예요.';renderRanks(rankFrom==='over'?lastRank:-1);return}
+  $('rankMsg').textContent='불러오는 중…';$('rankList').textContent='';
+  try{
+    const top=await fetchTop();if(rankTab!=='all')return;
+    $('rankMsg').textContent='모두가 올린 점수 상위 10개예요.';
+    renderList(top,top.findIndex(x=>x.id===myPostedId));
+  }catch(e){
+    if(rankTab!=='all')return;
+    $('rankMsg').textContent=location.hostname.endsWith('github.io')?'지금은 불러올 수 없어요. 이 기기 순위를 보세요.':'모두의 순위는 GitHub 주소에서 볼 수 있어요.';
+  }
+}
+$('tabAll').addEventListener('click',()=>setTab('all'));
+$('tabMine').addEventListener('click',()=>setTab('mine'));
 let rankFrom='menu';
-function openRank(){rankFrom=state==='over'?'over':'menu';renderRanks(rankFrom==='over'?lastRank:-1);show('rank')}
+function openRank(){rankFrom=state==='over'?'over':'menu';show('rank');setTab(rankTab)}
 $('rankBtn').addEventListener('click',openRank);
 $('rankBtn2').addEventListener('click',openRank);
 $('rankClose').addEventListener('click',()=>show(rankFrom));
 $('nameIn').addEventListener('input',e=>{
-  playerName=e.target.value.trim().slice(0,6)||'나';store.set('byeolmuri.name',playerName);
+  playerName=e.target.value.trim().slice(0,8)||'나';store.set('byeolmuri.name',playerName);
   if(lastRank>=0&&ranks[lastRank]){ranks[lastRank].n=playerName;saveRanks()}
 });
 
