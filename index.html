@@ -41,6 +41,11 @@ canvas{display:block}
 .lv{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 .lv button{width:44px;height:44px;font-size:17px}
 .lv button[aria-pressed=true]{background:var(--acc);color:#1b1640;border-color:#fff3b0}
+.code{margin:0;font-size:30px;line-height:1.1;color:var(--acc);letter-spacing:.06em;-webkit-user-select:text;user-select:text}
+#sync{gap:7px}#sync h2{font-size:30px}
+#syncMsg{-webkit-user-select:text;user-select:text;overflow-wrap:anywhere}
+#codeIn{width:170px;height:44px;font:inherit;font-size:20px;text-align:center;text-transform:uppercase;color:var(--ink);background:#0b0e2b;border:2px solid var(--line);border-radius:12px;-webkit-user-select:text;user-select:text}
+#codeIn:focus{outline:3px solid var(--acc);outline-offset:1px}
 .badge{color:#1b1640;background:var(--hot);border-radius:999px;padding:2px 12px;font-size:15px}
 .pad{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:10px 0 12px}
 .pad button{height:68px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;color:var(--mute);touch-action:none;background:linear-gradient(#232a6e,#171c4f)}
@@ -81,6 +86,7 @@ canvas{display:block}
           <button data-lv="8" aria-pressed="false">8</button>
         </div>
         <button class="big" id="startBtn">시작</button>
+        <button class="plain" id="syncBtn">폰·PC 기록 옮기기</button>
         <p class="mute">판을 톡 치면 조각이 돌아가요.<br>소리가 안 나면 무음 모드를 꺼 주세요.</p>
         <p class="mute keys2">키보드: ← → 옮기기 · ↑ 돌리기 · ↓ 내리기<br>스페이스 바로 놓기 · P 쉬기 · M 음악<br>먼저 게임 화면을 한 번 눌러 주세요.</p>
       </div>
@@ -89,6 +95,18 @@ canvas{display:block}
         <h2>쉬는 중</h2>
         <button class="big" id="resumeBtn">계속하기</button>
         <button class="plain" id="quitBtn">처음으로</button>
+      </div>
+
+      <div class="overlay" id="sync">
+        <h2>기록 옮기기</h2>
+        <p class="mute">이 기기의 코드</p>
+        <p class="code" id="myCode">-</p>
+        <button class="plain" id="copyLink">링크 복사</button>
+        <p class="mute">다른 기기의 코드 넣기</p>
+        <input id="codeIn" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="다른 기기의 코드">
+        <button class="plain" id="importBtn">가져오기</button>
+        <p class="mute" id="syncMsg">두 기기 중 높은 점수로 맞춰져요.</p>
+        <button class="plain" id="syncClose">닫기</button>
       </div>
 
       <div class="overlay" id="over">
@@ -281,7 +299,7 @@ function hud(){
   $('level').textContent=level;
   $('lines').textContent=lines;
 }
-function show(id){for(const o of ['menu','paused','over'])$(o).classList.toggle('on',o===id)}
+function show(id){for(const o of ['menu','paused','over','sync'])$(o).classList.toggle('on',o===id)}
 function startGame(){
   initAudio();
   grid=Array.from({length:ROWS},()=>Array(COLS).fill(0));
@@ -388,6 +406,7 @@ function keyCode(e){
   const k=e.key;return k===' '?'Space':k&&k.length===1?'Key'+k.toUpperCase():k;
 }
 addEventListener('keydown',e=>{
+  if(e.target&&e.target.tagName==='INPUT'){if(e.key==='Enter'){e.preventDefault();importCode(e.target.value)}return}
   const c=keyCode(e);
   if(c==='Space'||c.startsWith('Arrow')||KEYMAP[c])e.preventDefault();
   if(e.repeat&&(c==='Space'||c==='ArrowUp'||c==='KeyX'||c==='KeyZ'||c==='KeyW'))return;
@@ -397,7 +416,7 @@ addEventListener('keydown',e=>{
   if(state==='pause'&&(c==='Enter'||c==='Space')){togglePause();return}
   if(KEYMAP[c])act(KEYMAP[c]);
 },true);
-addEventListener('keyup',e=>{const c=keyCode(e);if(c==='Space'||c==='Enter')e.preventDefault()},true);
+addEventListener('keyup',e=>{if(e.target&&e.target.tagName==='INPUT')return;const c=keyCode(e);if(c==='Space'||c==='Enter')e.preventDefault()},true);
 /* Keep keyboard focus on the game, not on a button, so Space never re-presses a button. */
 for(const b of document.querySelectorAll('button'))b.addEventListener('click',()=>{b.blur();focusGame()});
 function focusGame(){try{window.focus()}catch(_){}try{cv.focus({preventScroll:true})}catch(_){}}
@@ -421,10 +440,48 @@ for(const b of document.querySelectorAll('[data-lv]'))b.addEventListener('click'
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')togglePause()});
 
+/* ---------- moving records between devices (short code or link, no server) ---------- */
+const SITE='https://luke777-cpu.github.io/byeolmuri/',LEVELS=[1,3,5,8];
+function makeCode(){const n=best*10+startLevel,c=(n*7+13)%97;return n.toString(36).toUpperCase()+'-'+c.toString(36).toUpperCase().padStart(2,'0')}
+function readCode(str){
+  const m=String(str||'').toUpperCase().replace(/[^0-9A-Z-]/g,'').match(/^([0-9A-Z]{1,10})-?([0-9A-Z]{2})$/);
+  if(!m)return null;
+  const n=parseInt(m[1],36),c=parseInt(m[2],36);
+  if(!Number.isSafeInteger(n)||(n*7+13)%97!==c)return null;
+  return {best:Math.floor(n/10),lv:n%10};
+}
+function syncMsg(t){$('syncMsg').textContent=t}
+function openSync(){$('myCode').textContent=makeCode();$('codeIn').value='';syncMsg('두 기기 중 높은 점수로 맞춰져요.');show('sync')}
+function setStart(lv){startLevel=lv;store.set('byeolmuri.start',lv);for(const o of document.querySelectorAll('[data-lv]'))o.setAttribute('aria-pressed',+o.dataset.lv===lv)}
+function importCode(str){
+  const r=readCode(str);
+  if(!r){syncMsg('코드가 맞지 않아요. 다시 확인해 주세요.');return false}
+  const before=best;
+  if(r.best>best){best=r.best;store.set('byeolmuri.best',best)}
+  if(LEVELS.includes(r.lv))setStart(r.lv);
+  hud();$('myCode').textContent=makeCode();
+  syncMsg(best>before?'최고 점수를 '+best.toLocaleString('ko-KR')+'점으로 맞췄어요.':'이 기기 점수가 같거나 더 높아서 그대로 두었어요. 시작 단계는 맞췄어요.');
+  return true;
+}
+$('syncBtn').addEventListener('click',openSync);
+$('syncClose').addEventListener('click',()=>show(state==='over'?'over':'menu'));
+$('importBtn').addEventListener('click',()=>importCode($('codeIn').value));
+$('copyLink').addEventListener('click',()=>{
+  const link=SITE+'#s='+makeCode();
+  const done=()=>syncMsg('링크를 복사했어요. 카톡 나에게 보내기로 다른 기기에 보내서 열면 맞춰져요.');
+  const fail=()=>syncMsg('복사가 안 돼요. 다른 기기에서 위 코드를 넣어 주세요. 링크: '+link);
+  try{navigator.clipboard.writeText(link).then(done,fail)}catch(_){fail()}
+});
+
 startLevel=+store.get('byeolmuri.start',1)||1;
 for(const o of document.querySelectorAll('[data-lv]'))o.setAttribute('aria-pressed',+o.dataset.lv===startLevel);
 setTool('musBtn',musicOn,'음악 켬','음악 끔');setTool('sfxBtn',sfxOn,'소리 켬','소리 끔');
 hud();fit();requestAnimationFrame(frame);
+if(location.hash.startsWith('#s=')){
+  const code=decodeURIComponent(location.hash.slice(3));
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}
+  openSync();importCode(code);
+}
 }
 </script>
 </body>
